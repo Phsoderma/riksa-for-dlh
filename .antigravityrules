@@ -1,0 +1,107 @@
+# Antigravity Rules - Riksa for DLH Kota Bandung
+
+Sistem Pelaporan dan Monitoring SPPG untuk DLH Kota Bandung dengan Verifikasi Pasca-Grease-Trap.
+
+Seluruh kode yang dihasilkan di dalam direktori `riksa-for-dlh` **WAJIB** mematuhi pedoman, batasan arsitektur, dan matriks hak akses berikut ini.
+
+---
+
+## 1. Aturan Arsitektur Berlapis (Layered Architecture)
+Pola arsitektur menggunakan **Layered Architecture 4 Lapisan**:
+1. **Presentation / Interface Layer (`src/app`, `src/components`)**:
+   - Next.js Pages, Components, Forms, Dashboard Views.
+   - API Route Handlers (`src/app/api/v1/*` untuk API-001 s.d. API-017).
+   - Bertanggung jawab hanya untuk penanganan HTTP request/response, parsing payload, validasi input awal (Zod), serialisasi respons, dan rendering view.
+2. **Business / Application Layer (`src/services` atau `src/modules`)**:
+   - 7 Modul Domain:
+     1. `auth`: Autentikasi, otorisasi peran, validasi status aktif akun, dan pengecekan lingkup SPPG.
+     2. `sppg`: Pengelolaan profil master data SPPG.
+     3. `sampah` (Waste Reporting): Pencatatan dan pembacaan laporan sampah harian.
+     4. `kondisi-perbaikan` (Condition & Repair): Pencatatan kondisi, perbaikan, dan validasi oleh DLH.
+     5. `dashboard`: Agregasi metrik summary card dan status data terkini SPPG.
+     6. `grease-trap` (Grease-Trap Verification): Evaluasi threshold status verifikasi dan generator/ingestion pembacaan.
+     7. `akun` (User Account Management): Pembuatan, pengubahan, dan penonaktifan akun pengelola SPPG.
+3. **Data Access / Repository Layer (`src/repositories`)**:
+   - Menyembunyikan query database dan operasi ORM/data access (Prisma / SQLite).
+   - Setiap entitas memiliki repository tersendiri (misal: `UserRepository`, `SppgRepository`, `LaporanSampahRepository`, `KondisiPerbaikanRepository`, `VerifikasiGreaseTrapRepository`).
+4. **Database Layer (`prisma` / SQLite)**:
+   - Skema SQLite dengan 5 tabel utama (`users`, `sppg`, `laporan_sampah`, `kondisi_perbaikan`, `verifikasi_grease_trap`).
+
+---
+
+## 2. Aturan Normatif Wajib (Architecture Rules AR-01 s.d. AR-07)
+
+* **AR-01: Larangan Akses Langsung Database dari UI/API**
+  UI components (Server/Client Components) dan Route Handlers (`src/app/api/v1/*`) **DILARANG KERAS** memanggil database/ORM/query langsung. Pemanggilan database hanya boleh dilakukan via Business Service yang kemudian memanggil Repository.
+* **AR-02: Seluruh Business Rules Berada di Business/Application Layer**
+  Logika bisnis (validasi domain, perhitungan status, agregasi dashboard, otorisasi lingkup) tidak boleh diletakkan di UI component maupun di Repository.
+* **AR-03: Semua Akses Database Wajib Melalui Repository**
+  Tidak ada service atau modul yang melakukan query raw atau pemanggilan ORM lepas di luar file repository di layer Data Access.
+* **AR-04: Pemeriksaan Otorisasi Role & Lingkup `sppg_id`**
+  Setiap operasi baca/ubah wajib memeriksa:
+  1. Role pengguna (`DLH` vs `PENGELOLA_SPPG`).
+  2. Lingkup `sppg_id`: Akun `PENGELOLA_SPPG` **HANYA** diizinkan membaca/mengubah data yang terikat ke `sppg_id` miliknya sendiri. Akses ke `sppg_id` lain wajib ditolak (`403 Forbidden`). DLH dapat mengakses seluruh SPPG.
+* **AR-05: Standardisasi Kontrak Data Pasca-Grease-Trap**
+  Generator simulasi internal dan endpoint eksternal (`API-011`) wajib menggunakan struktur data mentah yang sama:
+  - `sppgId` (atau `sppg_id`)
+  - `timestamp` (atau `waktu_pembacaan`)
+  - `oil_grease`
+  - `ph`
+  - `turbidity`
+  - `availability` (`status_ketersediaan`: `'TERSEDIA'` | `'TIDAK_TERSEDIA'`)
+* **AR-06: Logika Evaluasi Status Verifikasi Pasca-Grease-Trap**
+  Status verifikasi **HANYA** ditentukan oleh nilai `oil_grease`:
+  - `oil_grease <= 5.0 mg/L` $\rightarrow$ `NORMAL` ("Normal")
+  - `oil_grease > 5.0 mg/L` $\rightarrow$ `TERINDIKASI` ("Terindikasi - perlu pemeriksaan")
+  - Nilai `ph` dan `turbidity` disimpan dan ditampilkan hanya sebagai informasi pendukung dan **DILARANG** memengaruhi penentuan status `NORMAL` / `TERINDIKASI`.
+* **AR-07: Penanganan Fail-Safe Data Tidak Tersedia**
+  Jika `status_ketersediaan == 'TIDAK_TERSEDIA'` atau pembacaan sensor gagal:
+  - Tampilkan status `"Data tidak tersedia"`.
+  - `status_verifikasi` bernilai `NULL`.
+  - Sistem **DILARANG KERAS** menganggap data tidak tersedia sebagai `NORMAL`.
+
+---
+
+## 3. Matriks Hak Akses & Keamanan Role
+
+| Operasi / Endpoint | Tanpa Login | `PENGELOLA_SPPG` (Milik Sendiri) | `PENGELOLA_SPPG` (SPPG Lain) | `DLH` (Admin) |
+| :--- | :---: | :---: | :---: | :---: |
+| Login (`POST /api/v1/auth/login`) | Ya | - | - | - |
+| Lihat & Ubah Profil SPPG (`API-002`, `API-003`, `API-004`) | Tidak | Ya | **Ditolak (403)** | Ya (Semua SPPG) |
+| Catat Laporan Sampah Harian (`API-005`) | Tidak | Ya | **Ditolak (403)** | **Ditolak (403)** |
+| Lihat Riwayat Sampah Harian (`API-006`) | Tidak | Ya | **Ditolak (403)** | Ya (Semua SPPG) |
+| Catat / Update Kondisi & Perbaikan (`API-008`, `API-016`) | Tidak | Ya (`MENUNGGU` saja) | **Ditolak (403)** | **Ditolak (403)** |
+| Validasi Kondisi & Perbaikan (`API-010`) | Tidak | **Ditolak (403)** | **Ditolak (403)** | Ya (`TERVALIDASI`) |
+| Dashboard Data Terbaru (`API-007`) | Tidak | **Ditolak (403)** | **Ditolak (403)** | Ya |
+| Lihat Hasil Verifikasi Grease-Trap (`API-012`) | Tidak | Ya | **Ditolak (403)** | Ya (Semua SPPG) |
+| Kelola Akun Pengelola SPPG (`API-013`, `API-014`, `API-015`, `API-017`) | Tidak | **Ditolak (403)** | **Ditolak (403)** | Ya |
+| Ingestion / Simulasi Sensor (`API-011`) | Internal/Auth | Sesuai konfigurasi API Key / Internal Caller | - | Internal / DLH |
+
+### Ketentuan Keamanan Tambahan:
+- Password wajib di-hash menggunakan `bcrypt`.
+- Akun dengan `is_active = 0` wajib ditolak saat autentikasi.
+- Token/Session membawa `userId`, `role`, dan `sppgId`.
+- Preservasi data riwayat: Operasi validasi atau update catatan kondisi tidak boleh menghapus atau menimpa audit trail (kolom `validated_by`, `validated_at`, `catatan_validasi`).
+
+---
+
+## 4. Pembagian Rute Navigasi UI
+
+- **Publik**: `/login` (redirect otomatis sesuai role: `DLH` $\rightarrow$ `/admin/dashboard`, `PENGELOLA_SPPG` $\rightarrow$ `/sppg/profil`).
+- **DLH (Admin)**:
+  - `/admin/dashboard`
+  - `/admin/sppg` & `/admin/sppg/[id]`
+  - `/admin/laporan-sampah`
+  - `/admin/kondisi-perbaikan`
+  - `/admin/verifikasi-grease-trap`
+  - `/admin/akun-pengelola`
+- **PENGELOLA_SPPG**:
+  - `/sppg/profil`
+  - `/sppg/laporan-sampah`
+  - `/sppg/kondisi-perbaikan`
+  - `/sppg/hasil-grease-trap`
+
+---
+
+## 5. Larangan Implementasi Fitur Sebelum Persetujuan
+Setiap asisten / developer dilarang langsung membuat kode fitur bisnis sebelum rencana struktur folder dan konfigurasi pondasi disetujui oleh pengguna.
