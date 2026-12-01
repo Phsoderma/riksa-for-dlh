@@ -6,7 +6,7 @@ Dibangun dengan **Next.js 16 (App Router)**, **React 19**, **Tailwind CSS v4**, 
 
 ---
 
-## 🚀 Panduan Menjalankan Proyek (Local Development)
+## Panduan Menjalankan Proyek (Local Development)
 
 Ikuti langkah-langkah di bawah ini untuk menjalankan proyek di komputer lokal:
 
@@ -47,7 +47,7 @@ Buka browser dan akses [http://localhost:3000](http://localhost:3000). Anda akan
 
 ---
 
-## 🔑 Kredensial Akun Pengujian (Demo)
+## Kredensial Akun Pengujian (Demo)
 
 Sistem telah dilengkapi dengan data *seed* akun uji coba:
 
@@ -62,7 +62,7 @@ Sistem telah dilengkapi dengan data *seed* akun uji coba:
 
 ---
 
-## 📂 Struktur Utama Proyek
+## Struktur Utama Proyek
 
 ```text
 riksa-for-dlh/
@@ -83,7 +83,7 @@ riksa-for-dlh/
 
 ---
 
-## 🛠️ Script yang Tersedia
+## Script yang Tersedia
 
 - `npm run dev` : Menjalankan server Next.js mode development
 - `npm run build` : Memeriksa tipe data dan mengompilasi produksi
