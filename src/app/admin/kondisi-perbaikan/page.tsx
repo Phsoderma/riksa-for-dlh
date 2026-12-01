@@ -99,7 +99,7 @@ export default function AdminKondisiPerbaikanPage() {
   };
 
   return (
-    <div className="max-w-[1050px] space-y-7">
+    <div className="w-full space-y-7">
       {/* Header Halaman (Figma: Validasi Kondisi & Perbaikan, data simulasi, DEMONSTRASI) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
@@ -107,12 +107,9 @@ export default function AdminKondisiPerbaikanPage() {
             Validasi Kondisi &amp; Perbaikan
           </h2>
           <p className="text-[12px] text-[#405760] mt-0.5">
-            Contoh penggunaan &bull; data simulasi
+            Daftar catatan kondisi fasilitas dan validasi DLH
           </p>
         </div>
-        <span className="self-start sm:self-auto text-[10px] font-bold tracking-wider text-[#405760] uppercase bg-[#eef3f4] px-2.5 py-1 rounded">
-          DEMONSTRASI
-        </span>
       </div>
 
       {feedbackMsg && (

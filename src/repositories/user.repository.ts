@@ -114,4 +114,19 @@ export class UserRepository {
       },
     });
   }
+
+  static async findPengelolaBySppgId(sppgId: number): Promise<User | null> {
+    return prisma.user.findFirst({
+      where: {
+        sppgId,
+        role: "PENGELOLA_SPPG",
+      },
+    });
+  }
+
+  static async deletePengelola(id: number) {
+    return prisma.user.delete({
+      where: { id },
+    });
+  }
 }

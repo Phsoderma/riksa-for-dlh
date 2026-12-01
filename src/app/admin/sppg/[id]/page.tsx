@@ -91,7 +91,7 @@ export default function SppgDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="max-w-[1050px] p-8 text-center text-[#405760]">
+      <div className="w-full p-8 text-center text-[#405760]">
         Memuat detail SPPG...
       </div>
     );
@@ -99,7 +99,7 @@ export default function SppgDetailPage() {
 
   if (!sppg) {
     return (
-      <div className="max-w-[1050px] p-8 text-center space-y-4">
+      <div className="w-full p-8 text-center space-y-4">
         <p className="text-[#dc2626] font-bold">SPPG tidak ditemukan atau telah dihapus.</p>
         <Link href="/admin/sppg" className="text-[#11594f] underline text-[13px]">
           &larr; Kembali ke daftar SPPG
@@ -109,7 +109,7 @@ export default function SppgDetailPage() {
   }
 
   return (
-    <div className="max-w-[1050px] space-y-7">
+    <div className="w-full space-y-7">
       {/* Page Header (Figma: Detail SPPG, Contoh penggunaan • data simulasi, DEMONSTRASI) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
@@ -124,12 +124,9 @@ export default function SppgDetailPage() {
             Detail SPPG &bull; {sppg.namaSppg}
           </h2>
           <p className="text-[12px] text-[#405760] mt-0.5">
-            Contoh penggunaan &bull; data simulasi
+            Informasi profil dan riwayat operasional SPPG
           </p>
         </div>
-        <span className="self-start sm:self-auto text-[10px] font-bold tracking-wider text-[#405760] uppercase bg-[#eef3f4] px-2.5 py-1 rounded">
-          DEMONSTRASI
-        </span>
       </div>
 
       {/* Tabs Navigation (Figma: Profil, Laporan Sampah, Kondisi & Perbaikan, Grease-Trap) */}

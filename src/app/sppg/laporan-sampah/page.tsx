@@ -137,7 +137,7 @@ export default function PengelolaLaporanSampahPage() {
   };
 
   return (
-    <div className="max-w-[1050px] space-y-7">
+    <div className="w-full space-y-7">
       {/* Header Halaman (Figma PT-HIFI-04: Laporan Sampah Harian, data simulasi, DEMONSTRASI) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
@@ -148,9 +148,6 @@ export default function PengelolaLaporanSampahPage() {
             Pencatatan harian sampah organik &amp; anorganik pada fasilitas SPPG Anda
           </p>
         </div>
-        <span className="self-start sm:self-auto text-[10px] font-bold tracking-wider text-[#405760] uppercase bg-[#eef3f4] px-2.5 py-1 rounded">
-          DEMONSTRASI
-        </span>
       </div>
 
       {feedbackMsg && (

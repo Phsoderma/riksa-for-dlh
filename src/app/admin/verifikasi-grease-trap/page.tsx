@@ -129,7 +129,7 @@ export default function AdminVerifikasiGreaseTrapPage() {
   const currentReading = selectedReading || readings[0] || null;
 
   return (
-    <div className="max-w-[1050px] space-y-7">
+    <div className="w-full space-y-7">
       {/* Header Halaman (Figma: Verifikasi Grease-Trap, data simulasi, DEMONSTRASI) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
@@ -140,9 +140,6 @@ export default function AdminVerifikasiGreaseTrapPage() {
             Monitoring sensor &bull; evaluasi otomatis threshold lemak/minyak (&le; 5 mg/L Normal vs &gt; 5 mg/L Terindikasi)
           </p>
         </div>
-        <span className="self-start sm:self-auto text-[10px] font-bold tracking-wider text-[#405760] uppercase bg-[#eef3f4] px-2.5 py-1 rounded">
-          DEMONSTRASI
-        </span>
       </div>
 
       {feedbackMsg && (

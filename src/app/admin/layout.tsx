@@ -40,8 +40,8 @@ export default function AdminLayout({
 
   return (
     <div className="min-h-screen bg-[#f7f9fa] flex flex-col md:flex-row font-sans text-[#1c313b]">
-      {/* Sidebar Kiri (Figma: w-[230px], border right #c8d5d9) */}
-      <aside className="w-full md:w-[230px] bg-white border-r border-[#c8d5d9] flex flex-col justify-between shrink-0 z-20">
+      {/* Sidebar Kiri Fixed Penuh 1 Layer (w-64, border right #c8d5d9) */}
+      <aside className="w-full md:fixed md:inset-y-0 md:left-0 md:h-screen md:w-64 bg-white border-b md:border-b-0 md:border-r border-[#c8d5d9] flex flex-col justify-between shrink-0 z-20">
         <div>
           {/* Header Sidebar Brand */}
           <div className="p-6 pb-5 flex items-center justify-between md:block">
@@ -98,16 +98,15 @@ export default function AdminLayout({
           </nav>
         </div>
 
-        {/* Sidebar Footer: Kembali ke Login & Identitas Organisasi */}
-        <div className={`p-4 border-t border-[#d9e3ed] space-y-3 ${mobileMenuOpen ? "block" : "hidden md:block"}`}>
+        {/* Sidebar Footer: Logout & Identitas Organisasi */}
+        <div className={`mt-auto p-4 space-y-3 ${mobileMenuOpen ? "block" : "hidden md:block"}`}>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-2 text-[12px] text-[#405760] hover:text-[#11594f] transition-colors py-1 cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 text-[12px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-[6px] py-2 px-3 transition-colors cursor-pointer"
           >
-            <span>&larr;</span>
-            <span>Kembali ke login</span>
+            <span>Logout</span>
           </button>
-          <div className="pt-2 border-t border-[#d9e3ed]/60">
+          <div className="pt-1">
             <p className="text-[13px] font-bold text-[#1c313b]">
               DLH Kota Bandung
             </p>
@@ -116,7 +115,7 @@ export default function AdminLayout({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 md:pl-64">
         {/* Topbar Header (Figma: h-[67px], border bottom #d9e3ed) */}
         <header className="h-[67px] bg-white md:bg-[#f7f9fa] border-b border-[#d9e3ed] px-6 lg:px-9 flex items-center justify-between shrink-0">
           <p className="text-[13px] text-[#405760] font-medium hidden sm:block">

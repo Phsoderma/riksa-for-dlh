@@ -73,7 +73,7 @@ export default function AdminLaporanSampahPage() {
   const totalBerat = reports.reduce((acc, curr) => acc + parseFloat(curr.berat || "0"), 0);
 
   return (
-    <div className="max-w-[1050px] space-y-7">
+    <div className="w-full space-y-7">
       {/* Header Halaman (Figma: Laporan Sampah Harian, data simulasi, DEMONSTRASI) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
@@ -81,12 +81,9 @@ export default function AdminLaporanSampahPage() {
             Laporan Sampah Harian
           </h2>
           <p className="text-[12px] text-[#405760] mt-0.5">
-            Contoh penggunaan &bull; data simulasi
+            Rekapitulasi laporan sampah harian seluruh SPPG
           </p>
         </div>
-        <span className="self-start sm:self-auto text-[10px] font-bold tracking-wider text-[#405760] uppercase bg-[#eef3f4] px-2.5 py-1 rounded">
-          DEMONSTRASI
-        </span>
       </div>
 
       {/* Main Content Layout: Tabel Riwayat di Kiri & Ringkasan Laporan di Kanan */}

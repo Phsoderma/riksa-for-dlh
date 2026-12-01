@@ -186,8 +186,39 @@ export default function AkunPengelolaPage() {
     }
   };
 
+  const handleDeleteUser = async (targetUser: PengelolaUser) => {
+    const confirmed = window.confirm(
+      `Apakah Anda yakin ingin menghapus akun pengelola "${targetUser.firstName} ${targetUser.lastName || ""}" (${targetUser.username})? Tindakan ini tidak dapat dibatalkan.`
+    );
+    if (!confirmed) return;
+
+    setFeedbackMsg(null);
+    try {
+      const res = await fetch(`/api/v1/kelola-akun/sppg/${targetUser.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setFeedbackMsg({ type: "error", text: data.message || "Gagal menghapus akun pengelola." });
+        return;
+      }
+
+      if (selectedUser?.id === targetUser.id) {
+        handleResetForm();
+      }
+      setFeedbackMsg({
+        type: "success",
+        text: `Akun pengelola ${targetUser.username} berhasil dihapus.`,
+      });
+      fetchData();
+    } catch (err) {
+      console.error("Delete account error:", err);
+      setFeedbackMsg({ type: "error", text: "Terjadi kesalahan jaringan saat menghapus akun." });
+    }
+  };
+
   return (
-    <div className="max-w-[1050px] space-y-7">
+    <div className="w-full space-y-7">
       {/* Header Halaman (Figma: Manajemen Akun Pengelola, data simulasi, DEMONSTRASI) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
@@ -195,12 +226,9 @@ export default function AkunPengelolaPage() {
             Manajemen Akun Pengelola
           </h2>
           <p className="text-[12px] text-[#405760] mt-0.5">
-            Contoh penggunaan &bull; data simulasi
+            Daftar dan kelola akun pengelola SPPG
           </p>
         </div>
-        <span className="self-start sm:self-auto text-[10px] font-bold tracking-wider text-[#405760] uppercase bg-[#eef3f4] px-2.5 py-1 rounded">
-          DEMONSTRASI
-        </span>
       </div>
 
       {/* Toolbar: Pencarian, Filter Status, dan Tombol Tambah Akun */}
@@ -338,16 +366,28 @@ export default function AkunPengelolaPage() {
                             >
                               {item.isActive === 1 ? "Aktif" : "Nonaktif"}
                             </span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleToggleStatus(item);
-                              }}
-                              className="text-[11px] font-bold text-[#11594f] hover:underline"
-                            >
-                              {item.isActive === 1 ? "Nonaktifkan" : "Aktifkan"}
-                            </button>
+                            <div className="flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleStatus(item);
+                                }}
+                                className="text-[11px] font-bold text-[#11594f] hover:underline"
+                              >
+                                {item.isActive === 1 ? "Nonaktifkan" : "Aktifkan"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteUser(item);
+                                }}
+                                className="text-[11px] font-bold text-red-600 hover:underline"
+                              >
+                                Hapus
+                              </button>
+                            </div>
                           </div>
                         </td>
                       </tr>
@@ -448,11 +488,18 @@ export default function AkunPengelolaPage() {
                 required
               >
                 <option value="">Pilih SPPG yang dikelola</option>
-                {sppgOptions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    #{s.id} - {s.namaSppg}
-                  </option>
-                ))}
+                {sppgOptions
+                  .filter((s) => {
+                    const isAssigned = users.some(
+                      (u) => u.sppgId === s.id && u.id !== selectedUser?.id
+                    );
+                    return !isAssigned;
+                  })
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      #{s.id} - {s.namaSppg}
+                    </option>
+                  ))}
               </select>
             </div>
 

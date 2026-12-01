@@ -108,14 +108,14 @@ export default function ProfilSppgSayaPage() {
 
   if (isLoading) {
     return (
-      <div className="max-w-[1050px] p-8 text-center text-[#405760]">
+      <div className="w-full p-8 text-center text-[#405760]">
         Memuat profil SPPG...
       </div>
     );
   }
 
   return (
-    <div className="max-w-[1050px] space-y-7">
+    <div className="w-full space-y-7">
       {/* Header Halaman (Figma PT-HIFI-09: Profil SPPG Saya, data simulasi, DEMONSTRASI) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
@@ -126,9 +126,6 @@ export default function ProfilSppgSayaPage() {
             Informasi dasar dan cakupan layanan SPPG dalam kewenangan Anda
           </p>
         </div>
-        <span className="self-start sm:self-auto text-[10px] font-bold tracking-wider text-[#405760] uppercase bg-[#eef3f4] px-2.5 py-1 rounded">
-          DEMONSTRASI
-        </span>
       </div>
 
       {feedbackMsg && (

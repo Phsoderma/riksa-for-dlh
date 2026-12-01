@@ -63,7 +63,7 @@ export default function SppgListPage() {
   };
 
   return (
-    <div className="max-w-[1050px] space-y-7">
+    <div className="w-full space-y-7">
       {/* Header Halaman */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>

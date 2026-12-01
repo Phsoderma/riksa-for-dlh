@@ -4,6 +4,23 @@ import { verifySessionToken, SESSION_COOKIE_NAME } from "@/lib/session";
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // Handle root path "/"
+  if (pathname === "/") {
+    const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+    if (token) {
+      const session = await verifySessionToken(token);
+      if (session) {
+        if (session.role === "DLH") {
+          return NextResponse.redirect(new URL("/admin/dashboard", req.url));
+        }
+        if (session.role === "PENGELOLA_SPPG") {
+          return NextResponse.redirect(new URL("/sppg/profil", req.url));
+        }
+      }
+    }
+    return NextResponse.redirect(new URL("/login", req.url));
+  }
+
   // Paths requiring role authentication
   const isAdminPath = pathname.startsWith("/admin");
   const isSppgPath = pathname.startsWith("/sppg");
@@ -64,6 +81,7 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     "/admin/:path*",
     "/sppg/:path*",
   ],

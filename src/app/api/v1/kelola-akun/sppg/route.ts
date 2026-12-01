@@ -67,6 +67,12 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
+    if (error.message === "SPPG_ALREADY_HAS_PENGELOLA") {
+      return NextResponse.json(
+        { success: false, error: "CONFLICT", message: "SPPG ini sudah memiliki akun pengelola." },
+        { status: 409 }
+      );
+    }
     if (error.message === "VALIDATION_ERROR") {
       return NextResponse.json(
         { success: false, error: "VALIDATION_ERROR", message: "Mohon lengkapi seluruh field akun dan lingkup SPPG." },

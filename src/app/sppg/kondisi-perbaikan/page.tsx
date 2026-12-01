@@ -116,7 +116,7 @@ export default function PengelolaKondisiPerbaikanPage() {
   };
 
   return (
-    <div className="max-w-[1050px] space-y-7">
+    <div className="w-full space-y-7">
       {/* Header Halaman (Figma PT-HIFI-05: Kondisi & Perbaikan, data simulasi, DEMONSTRASI) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
@@ -127,9 +127,6 @@ export default function PengelolaKondisiPerbaikanPage() {
             Pencatatan kebersihan fasilitas dapur, saluran buang, dan tindak lanjut perbaikan
           </p>
         </div>
-        <span className="self-start sm:self-auto text-[10px] font-bold tracking-wider text-[#405760] uppercase bg-[#eef3f4] px-2.5 py-1 rounded">
-          DEMONSTRASI
-        </span>
       </div>
 
       {feedbackMsg && (

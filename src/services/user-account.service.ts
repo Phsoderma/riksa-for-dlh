@@ -47,6 +47,11 @@ export class UserAccountService {
       throw new Error("EMAIL_ALREADY_EXISTS");
     }
 
+    const existingSppgOwner = await UserRepository.findPengelolaBySppgId(Number(payload.sppgId));
+    if (existingSppgOwner) {
+      throw new Error("SPPG_ALREADY_HAS_PENGELOLA");
+    }
+
     const hashedPassword = await bcrypt.hash(payload.password, 10);
 
     return UserRepository.createPengelola({
@@ -82,6 +87,13 @@ export class UserAccountService {
       throw new Error("NOT_FOUND");
     }
 
+    if (payload.sppgId) {
+      const existingSppgOwner = await UserRepository.findPengelolaBySppgId(Number(payload.sppgId));
+      if (existingSppgOwner && existingSppgOwner.id !== targetUserId) {
+        throw new Error("SPPG_ALREADY_HAS_PENGELOLA");
+      }
+    }
+
     let hashedPassword: string | undefined = undefined;
     if (payload.password) {
       hashedPassword = await bcrypt.hash(payload.password, 10);
@@ -110,5 +122,22 @@ export class UserAccountService {
     }
 
     return UserRepository.updateStatus(targetUserId, isActive === 1 ? 1 : 0);
+  }
+
+  /**
+   * Menghapus akun pengelola SPPG.
+   * Hak akses: khusus DLH (AR-04), hanya untuk role PENGELOLA_SPPG.
+   */
+  static async deletePengelola(user: UserContext, targetUserId: number) {
+    if (user.role !== "DLH") {
+      throw new Error("FORBIDDEN_ROLE");
+    }
+
+    const existing = await UserRepository.findById(targetUserId);
+    if (!existing || existing.role !== "PENGELOLA_SPPG") {
+      throw new Error("NOT_FOUND");
+    }
+
+    return UserRepository.deletePengelola(targetUserId);
   }
 }

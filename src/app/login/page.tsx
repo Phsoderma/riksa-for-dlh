@@ -80,7 +80,7 @@ export default function LoginPage() {
       <div className="w-full md:w-[480px] lg:w-[540px] bg-[#183a42] text-white p-8 md:p-14 lg:p-16 flex flex-col justify-between shrink-0 shadow-lg">
         <div>
           <h1 className="text-[24px] lg:text-[28px] font-bold tracking-tight text-white mb-2">
-            SISTEM SPPG &nbsp;/&nbsp; DLH
+            RIKSA
           </h1>
           <p className="text-[14px] text-[#c8d5d9] font-medium">
             Dinas Lingkungan Hidup Kota Bandung
@@ -98,7 +98,7 @@ export default function LoginPage() {
         </div>
 
         <div className="text-[12px] text-[#8ea7ad]">
-          &copy; {new Date().getFullYear()} Tim SiSi Timur Bandung &bull; Teknik Informatika UNPAD
+          &copy; {new Date().getFullYear()} SiSi Timur Bandung &bull; Teknik Informatika UNPAD
         </div>
       </div>
 
@@ -189,10 +189,6 @@ export default function LoginPage() {
               </Button>
             </div>
           </form>
-
-          <p className="mt-4 text-[13px] text-[#405760]">
-            Gunakan akun yang memiliki kewenangan.
-          </p>
 
           <div className="mt-8 pt-6 border-t border-[#c8d5d9]/60">
             <p className="text-[12px] font-medium text-[#1c313b] mb-3">
