@@ -1,23 +1,18 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-
-interface GreaseTrapReading {
-  id: number;
-  sppgId: number;
-  waktuPembacaan: string;
-  oilGrease: string | null;
-  ph: string | null;
-  turbidity: string | null;
-  statusKetersediaan: "TERSEDIA" | "TIDAK_TERSEDIA";
-  statusVerifikasi: "NORMAL" | "TERINDIKASI" | null;
-  sumberData: string;
-}
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  LiveGreaseTrapMonitor,
+  LiveReadingPoint,
+  RawGreaseTrapReading,
+} from "@/components/grease-trap/LiveGreaseTrapMonitor";
 
 export default function PengelolaHasilGreaseTrapPage() {
-  const [latestReading, setLatestReading] = useState<GreaseTrapReading | null>(null);
-  const [history, setHistory] = useState<GreaseTrapReading[]>([]);
+  const [latestReading, setLatestReading] = useState<RawGreaseTrapReading | null>(null);
+  const [liveLatest, setLiveLatest] = useState<LiveReadingPoint | null>(null);
+  const [history, setHistory] = useState<RawGreaseTrapReading[]>([]);
   const [sppgId, setSppgId] = useState<number | null>(null);
+  const [sppgName, setSppgName] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -48,11 +43,18 @@ export default function PengelolaHasilGreaseTrapPage() {
   const fetchData = async (targetId: number) => {
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/v1/sppg/${targetId}/pasca-grease-trap/terbaru`);
-      const data = await res.json();
-      if (data.success && data.data) {
-        setLatestReading(data.data.latest);
-        setHistory(data.data.history);
+      const [resGt, resSppg] = await Promise.all([
+        fetch(`/api/v1/sppg/${targetId}/pasca-grease-trap/terbaru`),
+        fetch(`/api/v1/sppg/${targetId}`),
+      ]);
+      const dataGt = await resGt.json();
+      if (dataGt.success && dataGt.data) {
+        setLatestReading(dataGt.data.latest);
+        setHistory(dataGt.data.history || []);
+      }
+      const dataSppg = await resSppg.json();
+      if (dataSppg.success && dataSppg.data?.namaSppg) {
+        setSppgName(dataSppg.data.namaSppg);
       }
     } catch (err) {
       console.error("Gagal memuat hasil grease-trap:", err);
@@ -61,99 +63,62 @@ export default function PengelolaHasilGreaseTrapPage() {
     }
   };
 
+  const handleLiveTick = useCallback((point: LiveReadingPoint) => {
+    setLiveLatest(point);
+  }, []);
+
+  const activeStatusAvailability =
+    liveLatest?.statusKetersediaan ?? latestReading?.statusKetersediaan;
+  const activeStatusVerification =
+    liveLatest !== null ? liveLatest.statusVerifikasi : latestReading?.statusVerifikasi;
+  const activeOilGrease =
+    liveLatest !== null
+      ? liveLatest.oilGrease !== null
+        ? liveLatest.oilGrease.toFixed(2)
+        : null
+      : latestReading?.oilGrease ?? null;
+
   return (
     <div className="w-full space-y-7">
-      {/* Header Halaman (Figma PT-HIFI-07: Hasil Grease-Trap, data simulasi, DEMONSTRASI) */}
+      {/* Header Halaman */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h2 className="text-[25px] lg:text-[26px] font-bold text-[#1c313b] tracking-tight">
-            Hasil Grease-Trap &bull; SPPG #{sppgId || "—"}
+            Hasil Grease-Trap &bull; {sppgName || (sppgId ? `SPPG #${sppgId}` : "Memuat...")}
           </h2>
           <p className="text-[12px] text-[#405760] mt-0.5">
-            Tampilan status verifikasi pasca-penyaringan grease-trap fasilitas Anda (Read-only)
+            Dashboard monitoring real-time dan riwayat verifikasi pasca-penyaringan grease-trap fasilitas Anda (Read-only)
           </p>
         </div>
       </div>
 
-      {/* 4 Cards Parameter Sensor Pembacaan Terkini */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <p className="text-[13px] font-bold text-[#405760]">
-            Pembacaan Terkini
-          </p>
-          <span className="text-[11px] text-[#405760]">
-            Waktu: {latestReading ? new Date(latestReading.waktuPembacaan).toLocaleString("id-ID") : "—"}
-          </span>
+      {/* Live Telemetry Dashboard (hanya untuk SPPG sendiri) */}
+      {sppgId !== null && !isLoading ? (
+        <LiveGreaseTrapMonitor
+          sppgId={sppgId}
+          sppgName={sppgName || `SPPG #${sppgId}`}
+          role="PENGELOLA_SPPG"
+          initialHistory={history}
+          onLiveTick={handleLiveTick}
+        />
+      ) : (
+        <div className="bg-white border border-[#c8d5d9] rounded-[8px] p-8 text-center text-[13px] text-[#405760]">
+          Menghubungkan aliran sensor fasilitas SPPG Anda...
         </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {/* Card 1: Oil & Grease */}
-          <div className="bg-white border border-[#c8d5d9] rounded-[7px] p-5 h-[117px] flex flex-col justify-between">
-            <p className="text-[13px] text-[#405760] font-normal">
-              Oil &amp; Grease (Threshold &le; 5 mg/L)
-            </p>
-            <p className="text-[26px] font-bold text-[#1c313b]">
-              {latestReading?.statusKetersediaan === "TIDAK_TERSEDIA"
-                ? "—"
-                : latestReading?.oilGrease !== null
-                ? `${latestReading?.oilGrease} mg/L`
-                : "—"}
-            </p>
-          </div>
-
-          {/* Card 2: pH */}
-          <div className="bg-white border border-[#c8d5d9] rounded-[7px] p-5 h-[117px] flex flex-col justify-between">
-            <p className="text-[13px] text-[#405760] font-normal">
-              pH (Pendukung)
-            </p>
-            <p className="text-[26px] font-bold text-[#1c313b]">
-              {latestReading?.statusKetersediaan === "TIDAK_TERSEDIA"
-                ? "—"
-                : latestReading?.ph ?? "—"}
-            </p>
-          </div>
-
-          {/* Card 3: Turbidity */}
-          <div className="bg-white border border-[#c8d5d9] rounded-[7px] p-5 h-[117px] flex flex-col justify-between">
-            <p className="text-[13px] text-[#405760] font-normal">
-              Turbidity (Pendukung)
-            </p>
-            <p className="text-[26px] font-bold text-[#1c313b]">
-              {latestReading?.statusKetersediaan === "TIDAK_TERSEDIA"
-                ? "—"
-                : latestReading?.turbidity ? `${latestReading?.turbidity} NTU` : "—"}
-            </p>
-          </div>
-
-          {/* Card 4: Ketersediaan Data */}
-          <div className="bg-white border border-[#c8d5d9] rounded-[7px] p-5 h-[117px] flex flex-col justify-between">
-            <p className="text-[13px] text-[#405760] font-normal">
-              Ketersediaan
-            </p>
-            <div>
-              {latestReading?.statusKetersediaan === "TERSEDIA" ? (
-                <span className="inline-flex items-center px-2.5 py-1 rounded text-[13px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Tersedia
-                </span>
-              ) : latestReading?.statusKetersediaan === "TIDAK_TERSEDIA" ? (
-                <span className="inline-flex items-center px-2.5 py-1 rounded text-[13px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
-                  Tidak Tersedia
-                </span>
-              ) : (
-                <span className="text-[20px] font-bold text-[#405760]">—</span>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
+      )}
 
       {/* Main Content Layout: Tabel Riwayat di Kiri & Ringkasan Status di Kanan */}
       <div className="flex flex-col lg:flex-row gap-6 items-start">
         {/* Kolom Kiri: Riwayat Pembacaan SPPG Sendiri */}
         <div className="w-full lg:w-[650px] flex-1 space-y-4">
-          <h3 className="text-[19px] font-bold text-[#1c313b]">
-            Riwayat Pembacaan Sensor Fasilitas
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-[19px] font-bold text-[#1c313b]">
+              Riwayat Pembacaan Tercatat (Database)
+            </h3>
+            <span className="text-[11px] text-[#405760]">
+              {history.length} catatan terakhir
+            </span>
+          </div>
 
           <div className="bg-white border border-[#c8d5d9] rounded-[6px] overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
@@ -176,7 +141,7 @@ export default function PengelolaHasilGreaseTrapPage() {
                   ) : history.length === 0 ? (
                     <tr>
                       <td colSpan={4} className="px-4 py-8 text-center text-[13px] text-[#405760]">
-                        Belum ada pembacaan sensor untuk SPPG ini.
+                        Belum ada pembacaan sensor tercatat untuk SPPG ini.
                       </td>
                     </tr>
                   ) : (
@@ -226,15 +191,15 @@ export default function PengelolaHasilGreaseTrapPage() {
           </div>
         </div>
 
-        {/* Kolom Kanan: Panduan Status & Kepatuhan Baku (Figma: w-[340px]) */}
+        {/* Kolom Kanan: Panduan Status & Kepatuhan Baku */}
         <div className="w-full lg:w-[340px] bg-white border border-[#c8d5d9] rounded-[7px] p-6 shadow-xs shrink-0 space-y-4">
           <h3 className="text-[18px] font-bold text-[#1c313b]">
             Status Verifikasi Terkini
           </h3>
 
-          <div className="p-4 rounded-[6px] border text-center">
-            {latestReading?.statusKetersediaan === "TIDAK_TERSEDIA" ? (
-              <div className="bg-gray-50 border-gray-200 p-3 rounded">
+          <div className="p-4 rounded-[6px] border border-[#d9e3ed] text-center">
+            {activeStatusAvailability === "TIDAK_TERSEDIA" ? (
+              <div className="bg-gray-50 border border-gray-200 p-3 rounded">
                 <p className="text-[15px] font-bold text-gray-800">
                   Data Tidak Tersedia
                 </p>
@@ -242,13 +207,13 @@ export default function PengelolaHasilGreaseTrapPage() {
                   Sensor tidak merespons atau pembacaan gagal (AR-07)
                 </p>
               </div>
-            ) : latestReading?.statusVerifikasi === "TERINDIKASI" ? (
+            ) : activeStatusVerification === "TERINDIKASI" ? (
               <div className="bg-red-50 border border-red-200 p-3 rounded">
                 <p className="text-[15px] font-bold text-red-700">
-                  Terindikasi - Perlu Pemeriksaan
+                  Terindikasi &mdash; Perlu Pemeriksaan
                 </p>
                 <p className="text-[12px] text-red-600 mt-1">
-                  Kandungan lemak &gt; 5.0 mg/L ({latestReading?.oilGrease} mg/L). Lakukan pembersihan grease-trap segera.
+                  Kandungan lemak &gt; 5.0 mg/L ({activeOilGrease ?? "—"} mg/L). Lakukan pembersihan grease-trap segera.
                 </p>
               </div>
             ) : (
@@ -257,7 +222,7 @@ export default function PengelolaHasilGreaseTrapPage() {
                   Normal
                 </p>
                 <p className="text-[12px] text-emerald-600 mt-1">
-                  Kandungan lemak aman (&le; 5.0 mg/L).
+                  Kandungan lemak aman (&le; 5.0 mg/L{activeOilGrease ? `: ${activeOilGrease} mg/L` : ""}).
                 </p>
               </div>
             )}
@@ -265,10 +230,10 @@ export default function PengelolaHasilGreaseTrapPage() {
 
           <div className="border-t border-[#d9e3ed] pt-4 text-[12px] text-[#405760] space-y-2 leading-relaxed">
             <p>
-              <span className="font-semibold text-[#1c313b]">Catatan Operasional:</span> Data verifikasi pasca-grease-trap dipantau secara langsung oleh tim pengawas DLH Kota Bandung untuk memprioritaskan jadwal pemeriksaan lapangan.
+              <span className="font-semibold text-[#1c313b]">Aturan Threshold (AR-06):</span> Status hanya ditentukan dari nilai <strong>Oil &amp; Grease</strong> (&le; 5.0 mg/L Normal, &gt; 5.0 mg/L Terindikasi). Nilai pH dan turbidity bersifat informasi pendukung.
             </p>
             <p>
-              Jika status menunjukkan <span className="font-semibold text-red-700">Terindikasi</span>, pengelola diimbau memeriksa saringan lemak dan mencatat perbaikannya pada menu <span className="font-semibold text-[#11594f]">Kondisi &amp; Perbaikan</span>.
+              <span className="font-semibold text-[#1c313b]">Catatan Operasional:</span> Jika status menunjukkan <span className="font-semibold text-red-700">Terindikasi</span>, pengelola diimbau memeriksa saringan lemak dan mencatat perbaikannya pada menu <span className="font-semibold text-[#11594f]">Kondisi &amp; Perbaikan</span>.
             </p>
           </div>
         </div>

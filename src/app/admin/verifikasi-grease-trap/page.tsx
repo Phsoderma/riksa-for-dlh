@@ -1,19 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  LiveGreaseTrapMonitor,
+  LiveReadingPoint,
+  RawGreaseTrapReading,
+} from "@/components/grease-trap/LiveGreaseTrapMonitor";
 
-interface GreaseTrapReading {
-  id: number;
-  sppgId: number;
-  waktuPembacaan: string;
-  oilGrease: string | null;
-  ph: string | null;
-  turbidity: string | null;
-  statusKetersediaan: "TERSEDIA" | "TIDAK_TERSEDIA";
-  statusVerifikasi: "NORMAL" | "TERINDIKASI" | null;
-  sumberData: string;
+interface AdminGreaseTrapReading extends RawGreaseTrapReading {
   sppg?: {
     id: number;
     namaSppg: string;
@@ -27,10 +22,16 @@ interface SppgOption {
 }
 
 export default function AdminVerifikasiGreaseTrapPage() {
-  const [readings, setReadings] = useState<GreaseTrapReading[]>([]);
+  const [readings, setReadings] = useState<AdminGreaseTrapReading[]>([]);
   const [sppgOptions, setSppgOptions] = useState<SppgOption[]>([]);
-  const [selectedReading, setSelectedReading] = useState<GreaseTrapReading | null>(null);
+  const [activeSppgId, setActiveSppgId] = useState<number>(1);
+  const [activeSppgHistory, setActiveSppgHistory] = useState<AdminGreaseTrapReading[]>([]);
+  const [selectedReading, setSelectedReading] = useState<AdminGreaseTrapReading | null>(null);
+  const [liveLatest, setLiveLatest] = useState<LiveReadingPoint | null>(null);
+  const [lastTriggeredReading, setLastTriggeredReading] = useState<RawGreaseTrapReading | null>(null);
+
   const [search, setSearch] = useState("");
+  const [sppgPickerQuery, setSppgPickerQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [isLoading, setIsLoading] = useState(true);
 
@@ -57,7 +58,10 @@ export default function AdminVerifikasiGreaseTrapPage() {
       if (dataReadings.success) {
         setReadings(dataReadings.data);
         if (dataReadings.data.length > 0 && !selectedReading) {
-          setSelectedReading(dataReadings.data[0]);
+          const first = dataReadings.data[0];
+          setSelectedReading(first);
+          setActiveSppgId(first.sppgId);
+          setSimSppgId(String(first.sppgId));
         }
       }
       if (dataSppg.success) {
@@ -72,12 +76,50 @@ export default function AdminVerifikasiGreaseTrapPage() {
 
   useEffect(() => {
     fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
 
-  const handleSelectReading = (reading: GreaseTrapReading) => {
+  // Fetch per-SPPG DB history whenever DLH switches active SPPG
+  useEffect(() => {
+    let cancelled = false;
+    const fetchActiveSppgHistory = async () => {
+      try {
+        const res = await fetch(`/api/v1/pasca-grease-trap?sppg_id=${activeSppgId}`);
+        const data = await res.json();
+        if (!cancelled && data.success) {
+          setActiveSppgHistory(data.data || []);
+        }
+      } catch (err) {
+        console.error("Gagal memuat riwayat SPPG terpilih:", err);
+      }
+    };
+    fetchActiveSppgHistory();
+    setLiveLatest(null);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSppgId]);
+
+  const handleSelectSppg = (sppgId: number) => {
+    setActiveSppgId(sppgId);
+    setSimSppgId(String(sppgId));
+    setFeedbackMsg(null);
+    const matched = readings.find((r) => r.sppgId === sppgId);
+    if (matched) {
+      setSelectedReading(matched);
+    }
+  };
+
+  const handleSelectReading = (reading: AdminGreaseTrapReading) => {
     setSelectedReading(reading);
+    setActiveSppgId(reading.sppgId);
+    setSimSppgId(String(reading.sppgId));
     setFeedbackMsg(null);
   };
+
+  const handleLiveTick = useCallback((point: LiveReadingPoint) => {
+    setLiveLatest(point);
+  }, []);
 
   const handleSimulate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,12 +127,13 @@ export default function AdminVerifikasiGreaseTrapPage() {
     setFeedbackMsg(null);
 
     try {
+      const targetId = parseInt(simSppgId, 10);
       const res = await fetch(`/api/v1/pasca-grease-trap/pembacaan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "SIMULATE",
-          sppgId: parseInt(simSppgId, 10),
+          sppgId: targetId,
           scenario: simScenario,
         }),
       });
@@ -103,9 +146,11 @@ export default function AdminVerifikasiGreaseTrapPage() {
 
       setFeedbackMsg({
         type: "success",
-        text: `Simulasi pembacaan untuk SPPG #${simSppgId} berhasil dicatat dengan status: ${data.data.statusVerifikasi || "Data tidak tersedia"}!`,
+        text: `Simulasi pembacaan untuk SPPG #${targetId} berhasil dicatat dengan status: ${data.data.statusVerifikasi || "Data tidak tersedia"}!`,
       });
+      setActiveSppgId(targetId);
       setSelectedReading(data.data);
+      setLastTriggeredReading(data.data);
       fetchData();
     } catch (err) {
       console.error("Simulasi error:", err);
@@ -125,19 +170,76 @@ export default function AdminVerifikasiGreaseTrapPage() {
     );
   });
 
-  // Nilai parameter terpilih (atau pembacaan terbaru)
-  const currentReading = selectedReading || readings[0] || null;
+  // Unique recent SPPGs from readings for 1-click quick switcher pills
+  const quickSwitchSppgs = useMemo(() => {
+    const map = new Map<
+      number,
+      {
+        sppgId: number;
+        namaSppg: string;
+        statusKetersediaan: "TERSEDIA" | "TIDAK_TERSEDIA";
+        statusVerifikasi: "NORMAL" | "TERINDIKASI" | null;
+        oilGrease: string | null;
+      }
+    >();
+    for (const r of readings) {
+      if (!map.has(r.sppgId)) {
+        map.set(r.sppgId, {
+          sppgId: r.sppgId,
+          namaSppg: r.sppg?.namaSppg || `SPPG #${r.sppgId}`,
+          statusKetersediaan: r.statusKetersediaan,
+          statusVerifikasi: r.statusVerifikasi,
+          oilGrease: r.oilGrease,
+        });
+      }
+      if (map.size >= 8) break;
+    }
+    return Array.from(map.values());
+  }, [readings]);
+
+  const filteredSppgOptions = useMemo(() => {
+    if (!sppgPickerQuery.trim()) return sppgOptions;
+    const q = sppgPickerQuery.toLowerCase();
+    return sppgOptions.filter(
+      (s) => s.namaSppg.toLowerCase().includes(q) || String(s.id).includes(q)
+    );
+  }, [sppgOptions, sppgPickerQuery]);
+
+  const activeSppgName = useMemo(() => {
+    const fromOptions = sppgOptions.find((s) => s.id === activeSppgId);
+    if (fromOptions) return fromOptions.namaSppg;
+    const fromReadings = readings.find((r) => r.sppgId === activeSppgId);
+    if (fromReadings?.sppg?.namaSppg) return fromReadings.sppg.namaSppg;
+    return `SPPG #${activeSppgId}`;
+  }, [activeSppgId, sppgOptions, readings]);
+
+  const currentReading =
+    (selectedReading?.sppgId === activeSppgId ? selectedReading : null) ||
+    activeSppgHistory[0] ||
+    readings.find((r) => r.sppgId === activeSppgId) ||
+    null;
+
+  const activeStatusAvailability =
+    liveLatest?.statusKetersediaan ?? currentReading?.statusKetersediaan;
+  const activeStatusVerification =
+    liveLatest !== null ? liveLatest.statusVerifikasi : currentReading?.statusVerifikasi;
+  const activeOilGrease =
+    liveLatest !== null
+      ? liveLatest.oilGrease !== null
+        ? liveLatest.oilGrease.toFixed(2)
+        : null
+      : currentReading?.oilGrease ?? null;
 
   return (
     <div className="w-full space-y-7">
-      {/* Header Halaman (Figma: Verifikasi Grease-Trap, data simulasi, DEMONSTRASI) */}
+      {/* Header Halaman */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h2 className="text-[25px] lg:text-[26px] font-bold text-[#1c313b] tracking-tight">
             Verifikasi Pasca-Grease-Trap
           </h2>
           <p className="text-[12px] text-[#405760] mt-0.5">
-            Monitoring sensor &bull; evaluasi otomatis threshold lemak/minyak (&le; 5 mg/L Normal vs &gt; 5 mg/L Terindikasi)
+            Dashboard monitoring sensor real-time seluruh SPPG &bull; evaluasi threshold lemak/minyak (&le; 5 mg/L Normal vs &gt; 5 mg/L Terindikasi)
           </p>
         </div>
       </div>
@@ -154,86 +256,104 @@ export default function AdminVerifikasiGreaseTrapPage() {
         </div>
       )}
 
-      {/* 4 Cards Parameter Sensor (Figma: Oil & Grease, pH, Turbidity, Ketersediaan) */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <p className="text-[13px] font-bold text-[#405760]">
-            Parameter Pembacaan Terpilih &bull; {currentReading?.sppg?.namaSppg || `SPPG #${currentReading?.sppgId || "—"}`}
-          </p>
-          <span className="text-[11px] text-[#405760]">
-            Waktu: {currentReading ? new Date(currentReading.waktuPembacaan).toLocaleTimeString("id-ID") : "—"}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {/* Card 1: Oil & Grease (Utama - AR-06) */}
-          <div className="bg-white border border-[#c8d5d9] rounded-[7px] p-5 h-[117px] flex flex-col justify-between">
-            <p className="text-[13px] text-[#405760] font-normal">
-              Oil &amp; Grease (Threshold &le; 5 mg/L)
+      {/* Selector Fasilitas SPPG untuk Live Monitoring DLH */}
+      <div className="bg-white border border-[#c8d5d9] rounded-[8px] p-4 shadow-xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <p className="text-[13px] font-bold text-[#1c313b]">
+              Pilih SPPG yang Dipantau ({sppgOptions.length || 150} Fasilitas Tersedia)
             </p>
-            <p className="text-[26px] font-bold text-[#1c313b]">
-              {currentReading?.statusKetersediaan === "TIDAK_TERSEDIA"
-                ? "—"
-                : currentReading?.oilGrease !== null
-                ? `${currentReading?.oilGrease} mg/L`
-                : "—"}
+            <p className="text-[11px] text-[#405760]">
+              Pilih dari daftar atau klik baris pada tabel Riwayat Pembacaan untuk melihat grafik live SPPG tersebut
             </p>
           </div>
 
-          {/* Card 2: pH (Data Pendukung) */}
-          <div className="bg-white border border-[#c8d5d9] rounded-[7px] p-5 h-[117px] flex flex-col justify-between">
-            <p className="text-[13px] text-[#405760] font-normal">
-              pH (Pendukung)
-            </p>
-            <p className="text-[26px] font-bold text-[#1c313b]">
-              {currentReading?.statusKetersediaan === "TIDAK_TERSEDIA"
-                ? "—"
-                : currentReading?.ph ?? "—"}
-            </p>
-          </div>
-
-          {/* Card 3: Turbidity (Data Pendukung) */}
-          <div className="bg-white border border-[#c8d5d9] rounded-[7px] p-5 h-[117px] flex flex-col justify-between">
-            <p className="text-[13px] text-[#405760] font-normal">
-              Turbidity (Pendukung)
-            </p>
-            <p className="text-[26px] font-bold text-[#1c313b]">
-              {currentReading?.statusKetersediaan === "TIDAK_TERSEDIA"
-                ? "—"
-                : currentReading?.turbidity ? `${currentReading?.turbidity} NTU` : "—"}
-            </p>
-          </div>
-
-          {/* Card 4: Ketersediaan (AR-07) */}
-          <div className="bg-white border border-[#c8d5d9] rounded-[7px] p-5 h-[117px] flex flex-col justify-between">
-            <p className="text-[13px] text-[#405760] font-normal">
-              Ketersediaan Data
-            </p>
-            <div>
-              {currentReading?.statusKetersediaan === "TERSEDIA" ? (
-                <span className="inline-flex items-center px-2.5 py-1 rounded text-[13px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Tersedia
-                </span>
-              ) : currentReading?.statusKetersediaan === "TIDAK_TERSEDIA" ? (
-                <span className="inline-flex items-center px-2.5 py-1 rounded text-[13px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
-                  Tidak Tersedia
-                </span>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input
+              type="text"
+              placeholder="Filter nama/ID SPPG..."
+              value={sppgPickerQuery}
+              onChange={(e) => setSppgPickerQuery(e.target.value)}
+              className="h-[36px] px-3 bg-[#f7f9fa] border border-[#c8d5d9] rounded-[5px] text-[12px] text-[#1c313b] focus:outline-none focus:border-[#11594f] sm:w-[190px]"
+            />
+            <select
+              aria-label="Pilih SPPG untuk pantauan live"
+              value={activeSppgId}
+              onChange={(e) => handleSelectSppg(parseInt(e.target.value, 10))}
+              className="h-[36px] px-3 bg-[#eef3f4] border border-[#c8d5d9] rounded-[5px] text-[12px] font-bold text-[#11594f] focus:outline-none cursor-pointer sm:min-w-[240px]"
+            >
+              {filteredSppgOptions.length > 0 ? (
+                filteredSppgOptions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    #{s.id} - {s.namaSppg}
+                  </option>
+                ))
               ) : (
-                <span className="text-[20px] font-bold text-[#405760]">—</span>
+                <option value={activeSppgId}>
+                  #{activeSppgId} - {activeSppgName}
+                </option>
               )}
-            </div>
+            </select>
           </div>
         </div>
+
+        {/* Quick-switch pills untuk SPPG dengan pembacaan terbaru */}
+        {quickSwitchSppgs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#d9e3ed]">
+            <span className="text-[11px] font-semibold text-[#405760] mr-1">
+              Akses Cepat:
+            </span>
+            {quickSwitchSppgs.map((item) => {
+              const isSelected = item.sppgId === activeSppgId;
+              const dotColor =
+                item.statusKetersediaan === "TIDAK_TERSEDIA"
+                  ? "bg-amber-500"
+                  : item.statusVerifikasi === "TERINDIKASI"
+                  ? "bg-red-500"
+                  : "bg-emerald-500";
+              return (
+                <button
+                  key={item.sppgId}
+                  type="button"
+                  onClick={() => handleSelectSppg(item.sppgId)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    isSelected
+                      ? "bg-[#11594f] text-white border-[#11594f]"
+                      : "bg-[#f7f9fa] text-[#1c313b] border-[#c8d5d9] hover:bg-[#e8f2ef] hover:border-[#11594f]"
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${dotColor}`} />
+                  <span>{item.namaSppg}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
+
+      {/* Live Telemetry Dashboard untuk SPPG terpilih */}
+      <LiveGreaseTrapMonitor
+        sppgId={activeSppgId}
+        sppgName={activeSppgName}
+        role="DLH"
+        initialHistory={activeSppgHistory}
+        externalLatest={lastTriggeredReading}
+        onLiveTick={handleLiveTick}
+      />
 
       {/* Main Content: Tabel Riwayat di Kiri & Panel Evaluasi + Generator Simulasi di Kanan */}
       <div className="flex flex-col lg:flex-row gap-6 items-start">
         {/* Kolom Kiri: Tabel Riwayat Pembacaan Sensor */}
         <div className="w-full lg:w-[650px] flex-1 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-[19px] font-bold text-[#1c313b]">
-              Riwayat Pembacaan
-            </h3>
+            <div>
+              <h3 className="text-[19px] font-bold text-[#1c313b]">
+                Riwayat Pembacaan Seluruh SPPG
+              </h3>
+              <p className="text-[11px] text-[#405760]">
+                Klik baris SPPG mana saja untuk memantau grafik live-nya di atas
+              </p>
+            </div>
 
             <div className="flex items-center gap-2">
               <input
@@ -287,7 +407,7 @@ export default function AdminVerifikasiGreaseTrapPage() {
                         key={item.id}
                         onClick={() => handleSelectReading(item)}
                         className={`h-[52px] hover:bg-[#f8fafb] transition-colors cursor-pointer ${
-                          selectedReading?.id === item.id ? "bg-[#e8f2ef]/60" : ""
+                          activeSppgId === item.sppgId ? "bg-[#e8f2ef]/60" : ""
                         }`}
                       >
                         <td className="px-4 py-2.5">
@@ -335,59 +455,58 @@ export default function AdminVerifikasiGreaseTrapPage() {
           </div>
         </div>
 
-        {/* Kolom Kanan: Panel Status Evaluasi & Trigger Simulasi (Figma: w-[350px]) */}
+        {/* Kolom Kanan: Panel Status Evaluasi & Trigger Simulasi */}
         <div className="w-full lg:w-[350px] space-y-6 shrink-0">
           {/* Panel Hasil Verifikasi */}
           <div className="bg-white border border-[#c8d5d9] rounded-[7px] p-6 shadow-xs">
-            <h3 className="text-[18px] font-bold text-[#1c313b] mb-3">
+            <h3 className="text-[18px] font-bold text-[#1c313b] mb-1">
               Hasil Verifikasi
             </h3>
+            <p className="text-[11px] text-[#405760] mb-3">
+              Status live untuk <strong>{activeSppgName}</strong>
+            </p>
 
-            {currentReading ? (
-              <div className="space-y-4">
-                <div className="p-4 rounded-[6px] border text-center">
-                  {currentReading.statusKetersediaan === "TIDAK_TERSEDIA" ? (
-                    <div className="bg-gray-50 border-gray-200 p-3 rounded">
-                      <p className="text-[16px] font-bold text-gray-800">
-                        Data Tidak Tersedia
-                      </p>
-                      <p className="text-[12px] text-gray-600 mt-1">
-                        Sensor offline / pembacaan gagal (AR-07)
-                      </p>
-                    </div>
-                  ) : currentReading.statusVerifikasi === "TERINDIKASI" ? (
-                    <div className="bg-red-50 border border-red-200 p-3 rounded">
-                      <p className="text-[16px] font-bold text-red-700">
-                        Terindikasi - Perlu Pemeriksaan
-                      </p>
-                      <p className="text-[12px] text-red-600 mt-1">
-                        Kandungan lemak &gt; 5.0 mg/L ({currentReading.oilGrease} mg/L)
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="bg-emerald-50 border border-emerald-200 p-3 rounded">
-                      <p className="text-[16px] font-bold text-emerald-700">
-                        Kondisi Normal
-                      </p>
-                      <p className="text-[12px] text-emerald-600 mt-1">
-                        Kandungan lemak &le; 5.0 mg/L ({currentReading.oilGrease} mg/L)
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="text-[12px] text-[#405760] space-y-1.5 border-t border-[#d9e3ed] pt-3">
-                  <p>
-                    <span className="font-semibold text-[#1c313b]">Aturan AR-06:</span> Status verifikasi hanya dipengaruhi oleh parameter Oil &amp; Grease.
-                  </p>
-                  <p>
-                    <span className="font-semibold text-[#1c313b]">Aturan AR-07:</span> Pembacaan gagal tidak pernah dianggap normal.
-                  </p>
-                </div>
+            <div className="space-y-4">
+              <div className="p-4 rounded-[6px] border border-[#d9e3ed] text-center">
+                {activeStatusAvailability === "TIDAK_TERSEDIA" ? (
+                  <div className="bg-gray-50 border border-gray-200 p-3 rounded">
+                    <p className="text-[16px] font-bold text-gray-800">
+                      Data Tidak Tersedia
+                    </p>
+                    <p className="text-[12px] text-gray-600 mt-1">
+                      Sensor offline / pembacaan gagal (AR-07)
+                    </p>
+                  </div>
+                ) : activeStatusVerification === "TERINDIKASI" ? (
+                  <div className="bg-red-50 border border-red-200 p-3 rounded">
+                    <p className="text-[16px] font-bold text-red-700">
+                      Terindikasi &mdash; Perlu Pemeriksaan
+                    </p>
+                    <p className="text-[12px] text-red-600 mt-1">
+                      Kandungan lemak &gt; 5.0 mg/L ({activeOilGrease ?? "—"} mg/L)
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-emerald-50 border border-emerald-200 p-3 rounded">
+                    <p className="text-[16px] font-bold text-emerald-700">
+                      Kondisi Normal
+                    </p>
+                    <p className="text-[12px] text-emerald-600 mt-1">
+                      Kandungan lemak &le; 5.0 mg/L ({activeOilGrease ?? "—"} mg/L)
+                    </p>
+                  </div>
+                )}
               </div>
-            ) : (
-              <p className="text-[13px] text-[#405760]">Pilih pembacaan pada tabel.</p>
-            )}
+
+              <div className="text-[12px] text-[#405760] space-y-1.5 border-t border-[#d9e3ed] pt-3">
+                <p>
+                  <span className="font-semibold text-[#1c313b]">Aturan AR-06:</span> Status verifikasi hanya dipengaruhi oleh parameter Oil &amp; Grease (&le; 5.0 mg/L Normal, &gt; 5.0 mg/L Terindikasi).
+                </p>
+                <p>
+                  <span className="font-semibold text-[#1c313b]">Aturan AR-07:</span> Pembacaan gagal tidak pernah dianggap normal.
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Form Trigger Generator Simulasi Pembacaan */}
@@ -396,7 +515,7 @@ export default function AdminVerifikasiGreaseTrapPage() {
               Trigger Simulasi Sensor
             </h3>
             <p className="text-[12px] text-[#405760] mb-4">
-              Uji coba generator internal (AR-05) untuk demonstrasi evaluasi
+              Catat pembacaan simulasi baru ke database (AR-05) dan tampilkan pada grafik live
             </p>
 
             <form onSubmit={handleSimulate} className="space-y-4">
@@ -423,7 +542,9 @@ export default function AdminVerifikasiGreaseTrapPage() {
                 </label>
                 <select
                   value={simScenario}
-                  onChange={(e) => setSimScenario(e.target.value as any)}
+                  onChange={(e) =>
+                    setSimScenario(e.target.value as "NORMAL" | "TERINDIKASI" | "TIDAK_TERSEDIA")
+                  }
                   className="w-full h-[40px] px-3 bg-white border border-[#c8d5d9] rounded-[5px] text-[13px] text-[#1c313b] focus:outline-none focus:border-[#11594f]"
                 >
                   <option value="NORMAL">Normal (&le; 5.0 mg/L)</option>
